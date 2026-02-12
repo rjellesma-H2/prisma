@@ -6,7 +6,7 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 
@@ -33,6 +33,11 @@ model InfluencerProfile {
   displayName     String?
   bio             String?
   avatarUrl       String?
+  
+  // Social Media Links
+  instagramUrl    String?
+  tiktokUrl       String?
+  youtubeUrl      String?
 
   // Financial Settings
   feePercentage   Float    @default(0.20) // 20% by default
@@ -66,11 +71,16 @@ model Product {
 
   // Relations
   linkCodes       LinkCode[]
+  
+  @@index([influencerId])
+  @@index([status])
+  @@index([influencerId, status])
 }
 
 model LinkCode {
   id          String   @id @default(cuid())
   code        String   @unique // The short code e.g. "xyz123" used in /c/xyz123 and /go/xyz123
+  customCode  Boolean  @default(false) // True if user chose custom code
   productId   String
   product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   
@@ -78,6 +88,9 @@ model LinkCode {
   
   // Analytics
   clicks      Click[]
+  
+  @@index([code])
+  @@index([productId])
 }
 
 model Click {
@@ -86,11 +99,17 @@ model Click {
   linkCode        LinkCode @relation(fields: [linkCodeId], references: [id])
   
   timestamp       DateTime @default(now())
+  createdAt       DateTime @default(now())
   userAgent       String?
   ipHash          String?  // Anonymized IP
   referer         String?
   platform        String?  // e.g. "tiktok", "instagram", "browser"
   isClickout      Boolean  @default(false) // True if user clicked "Open in browser" (2nd step), False if initial hit
+  
+  @@index([linkCodeId])
+  @@index([timestamp])
+  @@index([createdAt])
+  @@index([platform])
 }
 
 model RevenueRow {
@@ -107,6 +126,10 @@ model RevenueRow {
   source          String?   // e.g. "csv_import_jan_2026"
   
   createdAt       DateTime  @default(now())
+  
+  @@index([influencerId])
+  @@index([date])
+  @@index([influencerId, date])
 }
 
 model Invoice {
