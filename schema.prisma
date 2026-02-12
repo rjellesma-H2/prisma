@@ -1,0 +1,128 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Models
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  passwordHash  String?   // For credentials auth.
+  role          String    @default("INFLUENCER_ADMIN") // PLATFORM_ADMIN, INFLUENCER_ADMIN
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  influencerProfile InfluencerProfile?
+}
+
+model InfluencerProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  handle          String   @unique // e.g. "sophie" -> /@sophie
+  displayName     String?
+  bio             String?
+  avatarUrl       String?
+
+  // Financial Settings
+  feePercentage   Float    @default(0.20) // 20% by default
+  currency        String   @default("EUR")
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Children
+  products        Product[]
+  revenueRows     RevenueRow[]
+  invoices        Invoice[]
+}
+
+model Product {
+  id              String        @id @default(cuid())
+  influencerId    String
+  influencer      InfluencerProfile @relation(fields: [influencerId], references: [id], onDelete: Cascade)
+
+  title           String
+  description     String?
+  imageUrl        String?
+  merchant        String       @default("OTHER") // BOL, AMAZON, AWIN, OTHER
+  affiliateUrl    String        // The final destination (e.g. bol.com/...)
+  
+  status          String        @default("ACTIVE") // ACTIVE, INACTIVE, ARCHIVED
+  sortOrder       Int           @default(0)
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  // Relations
+  linkCodes       LinkCode[]
+}
+
+model LinkCode {
+  id          String   @id @default(cuid())
+  code        String   @unique // The short code e.g. "xyz123" used in /c/xyz123 and /go/xyz123
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  
+  createdAt   DateTime @default(now())
+  
+  // Analytics
+  clicks      Click[]
+}
+
+model Click {
+  id              String   @id @default(cuid())
+  linkCodeId      String
+  linkCode        LinkCode @relation(fields: [linkCodeId], references: [id])
+  
+  timestamp       DateTime @default(now())
+  userAgent       String?
+  ipHash          String?  // Anonymized IP
+  referer         String?
+  platform        String?  // e.g. "tiktok", "instagram", "browser"
+  isClickout      Boolean  @default(false) // True if user clicked "Open in browser" (2nd step), False if initial hit
+}
+
+model RevenueRow {
+  id              String    @id @default(cuid())
+  influencerId    String
+  influencer      InfluencerProfile @relation(fields: [influencerId], references: [id])
+  
+  orderId         String?
+  date            DateTime
+  merchant        String
+  revenueAmount   Float     // The cart value
+  commissionAmount Float    // The affiliate income
+  currency        String    @default("EUR")
+  source          String?   // e.g. "csv_import_jan_2026"
+  
+  createdAt       DateTime  @default(now())
+}
+
+model Invoice {
+  id              String        @id @default(cuid())
+  influencerId    String
+  influencer      InfluencerProfile @relation(fields: [influencerId], references: [id])
+  
+  periodStart     DateTime
+  periodEnd       DateTime
+  
+  totalRevenueBase Float        // Sum of relevant revenue/commission
+  calculatedFee    Float        // totalRevenueBase * feePercentage
+  
+  status          String        @default("DRAFT") // DRAFT, SENT, PAID, VOID
+  pdfUrl          String?
+  
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+}
